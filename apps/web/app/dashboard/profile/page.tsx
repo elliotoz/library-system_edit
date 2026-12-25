@@ -46,8 +46,6 @@ export default function ProfilePage() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [editBio, setEditBio] = useState('');
   const [editDepartment, setEditDepartment] = useState('');
-  const [editCourses, setEditCourses] = useState<string[]>([]);
-  const [newCourse, setNewCourse] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -109,8 +107,6 @@ export default function ProfilePage() {
       setAvatarPreview(null);
       setEditBio(profile.bio || '');
       setEditDepartment(profile.department || '');
-      setEditCourses(profile.courses || []);
-      setNewCourse('');
       setIsEditingProfile(true);
     }
   };
@@ -136,9 +132,8 @@ export default function ProfilePage() {
     const isInstructor = profile?.role === 'INSTRUCTOR';
     const bioChanged = isInstructor && editBio !== (profile?.bio || '');
     const deptChanged = isInstructor && editDepartment !== (profile?.department || '');
-    const coursesChanged = isInstructor && JSON.stringify(editCourses) !== JSON.stringify(profile?.courses || []);
 
-    if (!nameChanged && !avatarFile && !bioChanged && !deptChanged && !coursesChanged) {
+    if (!nameChanged && !avatarFile && !bioChanged && !deptChanged) {
       setIsEditingProfile(false);
       return;
     }
@@ -150,7 +145,6 @@ export default function ProfilePage() {
       if (avatarFile) formData.append('avatar', avatarFile);
       if (bioChanged) formData.append('bio', editBio);
       if (deptChanged) formData.append('department', editDepartment);
-      if (coursesChanged) formData.append('courses', JSON.stringify(editCourses));
 
       const response = await fetch('/api/users/profile', {
         method: 'PATCH',
@@ -285,54 +279,9 @@ export default function ProfilePage() {
                         />
                       </div>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Courses</label>
-                        <div className="flex gap-2 mb-2">
-                          <input
-                            type="text"
-                            value={newCourse}
-                            onChange={(e) => setNewCourse(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                if (newCourse.trim() && !editCourses.includes(newCourse.trim())) {
-                                  setEditCourses([...editCourses, newCourse.trim()]);
-                                  setNewCourse('');
-                                }
-                              }
-                            }}
-                            placeholder="Add a course..."
-                            className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:ring-2 focus:ring-primary-400"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (newCourse.trim() && !editCourses.includes(newCourse.trim())) {
-                                setEditCourses([...editCourses, newCourse.trim()]);
-                                setNewCourse('');
-                              }
-                            }}
-                            className="px-3 py-2 bg-primary-500 text-white rounded-lg text-sm hover:bg-primary-600"
-                          >
-                            Add
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {editCourses.map((course) => (
-                            <span
-                              key={course}
-                              className="inline-flex items-center gap-1 px-3 py-1 bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 rounded-full text-sm"
-                            >
-                              {course}
-                              <button
-                                type="button"
-                                onClick={() => setEditCourses(editCourses.filter((c) => c !== course))}
-                                className="hover:text-purple-900"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </span>
-                          ))}
-                        </div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Assigned courses</label>
+                        <p className="text-sm text-gray-600 dark:text-gray-300">{profile.courses?.join(', ') || 'None assigned'}</p>
+                        <p className="text-xs text-gray-500">Contact the library to correct your course assignments.</p>
                       </div>
                     </>
                   )}

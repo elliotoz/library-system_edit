@@ -173,7 +173,6 @@ export default function DashboardLayout({
       sections.push({
         label: 'Instructor Tools',
         items: [
-          { label: 'Share Research', href: '/dashboard/instructor/submit-material', icon: Upload },
           { label: 'My Submissions', href: '/dashboard/instructor/my-submissions', icon: FileText },
         ],
       });

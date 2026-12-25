@@ -64,7 +64,7 @@ const roleSections: Record<GuideRole, GuideSection[]> = {
       description: 'Share approved academic materials and use reading lists to guide students through course resources.',
       icon: Upload,
       items: [
-        'Submit materials from Instructor Tools so they can be reviewed and made available.',
+        'Send materials to the library administrator for review and upload.',
         'Create reading lists for courses, units, or recommended study paths.',
         'Ask OZ to draft reading-list descriptions and organize books by learning progression.',
       ],
@@ -299,14 +299,6 @@ export default function UserGuidePage() {
             >
               Open OZ AI
             </Link>
-            {guideRole === 'INSTRUCTOR' && (
-              <Link
-                href="/dashboard/instructor/submit-material"
-                className="rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
-              >
-                Submit Material
-              </Link>
-            )}
             {guideRole === 'ADMIN' && (
               <Link
                 href="/dashboard/admin/books"

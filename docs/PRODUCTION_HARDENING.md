@@ -10,7 +10,7 @@ Run `npm ci`, `npm run db:start`, `npm run db:migrate`, then `npm run dev`. Seed
 
 ## Production staging
 
-Use a fresh server and a new database volume, not the existing student project data. Configure `.env.production` from `.env.production.example`. Generate unique high-entropy database and JWT secrets in a password manager or local secure generator (JWT secret at least 48 characters; use a 64-character hex secret). URL-encode the password in DATABASE_URL. Example format: `postgresql://library_app:REPLACE@postgres:5432/library_system?schema=public`.
+Use a fresh server and a new database volume, not the existing student project data. Configure `.env.production` from `.env.production.example`. Generate unique high-entropy database and JWT secrets in a password manager or local secure generator (JWT secret at least 48 characters; use a 64-character hex secret). Generate a separate POSTGRES_APP_PASSWORD. URL-encode passwords in the connection URLs. MIGRATION_DATABASE_URL uses library_owner and POSTGRES_PASSWORD. DATABASE_URL uses the restricted library_app and POSTGRES_APP_PASSWORD. Example runtime format: `postgresql://library_app:REPLACE@postgres:5432/library_system?schema=public`.
 
 The separate Compose configuration builds Node 24 images, runs Prisma migrations, then exposes only the HTTPS gateway. The API and database are not published. Production signup, Google login, external AI and Python execution are disabled by default. Local protected file storage is required. SMTP is optional until verified; password-reset delivery must be tested before real user onboarding.
 
@@ -31,3 +31,5 @@ Provision only university-authorized users using the compiled `dist/src/scripts/
 ## Functional trade-offs
 
 Instructors and general staff cannot upload or edit library materials. Course membership is no longer self-editable. Uploaded files require authentication and the corresponding catalog/material access, and newly uploaded production materials are restricted to PDF until a malware scanning pipeline is available. External document fetches are limited to known HTTPS catalog sources and reject redirects. Legacy S3 URLs require a private-bucket migration. AI requests have a persistent daily limit; production external processing remains disabled unless explicitly approved. These changes intentionally prioritize data protection over unverified features.
+
+The new production database initialization grants the runtime account DML on application tables, not DDL or superuser privileges. On an existing volume the init script does not run; provision the roles and grants separately before migration.

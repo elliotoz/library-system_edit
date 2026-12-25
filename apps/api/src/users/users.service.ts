@@ -1,3 +1,4 @@
+import { ForbiddenException } from "@nestjs/common";
 // src/users/users.service.ts
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -141,6 +142,7 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
+    if (dto.courses !== undefined) throw new ForbiddenException("Course assignments must be verified by the administrator");
     const data: Record<string, unknown> = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
