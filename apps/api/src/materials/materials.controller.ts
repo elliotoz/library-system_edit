@@ -113,7 +113,7 @@ export class MaterialsController {
 
   @Post()
   @UseGuards(RolesGuard)
-  @Roles(Role.INSTRUCTOR, Role.ADMIN)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: "Create new material" })
   async create(
     @Body() dto: CreateMaterialDto,
@@ -124,7 +124,7 @@ export class MaterialsController {
 
   @Post("upload")
   @UseGuards(RolesGuard)
-  @Roles(Role.INSTRUCTOR, Role.ADMIN)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: "Upload material file" })
   @ApiConsumes("multipart/form-data")
   @UseInterceptors(

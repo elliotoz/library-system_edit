@@ -170,7 +170,7 @@ export class MaterialsService {
       userRole,
     );
 
-    if (!canAccessMaterial(material, accessContext)) {
+    if (!canAccessMaterial(material, accessContext) || (userRole !== Role.ADMIN && material.uploadedById !== userId && (!material.isApproved || !material.isPublished))) {
       throw new ForbiddenException("You do not have access to this material");
     }
 
@@ -178,8 +178,8 @@ export class MaterialsService {
   }
 
   async create(dto: CreateMaterialDto, userId: string, userRole: Role) {
-    if (userRole !== Role.INSTRUCTOR && userRole !== Role.ADMIN) {
-      throw new ForbiddenException('Only instructors and admins can submit materials');
+    if (userRole !== Role.ADMIN) {
+      throw new ForbiddenException('Only librarians can submit materials');
     }
     const isAdmin = userRole === Role.ADMIN;
 
@@ -246,8 +246,7 @@ export class MaterialsService {
     }
 
     if (userRole !== Role.ADMIN) {
-      delete dto.isApproved;
-      delete dto.isPublished;
+      throw new ForbiddenException("Only librarians can edit materials");
     }
 
     return this.prisma.material.update({

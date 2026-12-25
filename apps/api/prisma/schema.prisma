@@ -112,6 +112,7 @@ model User {
   id       String @id @default(cuid())
   email    String @unique
   password String
+  sessionVersion Int @default(0)
   name     String
   role     Role   @default(STUDENT)
 
@@ -674,3 +675,11 @@ model AiMessage {
   @@map("ai_messages")
 }
 
+
+model AiDailyQuota {
+  userId String
+  day DateTime @db.Date
+  count Int @default(0)
+  @@id([userId, day])
+  @@map("ai_daily_quota")
+}

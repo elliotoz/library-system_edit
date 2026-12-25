@@ -1,3 +1,5 @@
+import { canAccessMaterial } from "../materials/material-access.util";
+import { assertPublicDocumentUrl, fetchPublicDocument } from "../common/safe-fetch";
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogSearchService } from './catalog-search.service';
@@ -91,7 +93,7 @@ export class AgentService {
 
   async getStatus(): Promise<{ available: boolean; model: string }> {
     return {
-      available: !!process.env.OPENROUTER_API_KEY,
+      available: !!process.env.OPENROUTER_API_KEY && (process.env.NODE_ENV !== "production" || process.env.AI_EXTERNAL_PROCESSING_APPROVED === "true"),
       model: OPENROUTER_MODELS.CHEAP,
     };
   }
@@ -111,6 +113,12 @@ export class AgentService {
   }
 
   private fetchOpenRouterChat(body: Record<string, unknown>): Promise<Response> {
+    if (process.env.NODE_ENV === "production") {
+      if (process.env.AI_EXTERNAL_PROCESSING_APPROVED !== "true") throw new Error("External AI processing disabled");
+      if (process.env.AI_ALLOW_PAID_MODELS !== "true" && !String(body.model).endsWith(":free")) throw new Error("Paid AI models disabled");
+      body.provider = { data_collection: 'deny', zdr: true };
+      body.max_tokens = Math.min(Number(body.max_tokens) || 4096, 4096);
+    }
     return fetch(`${this.openRouterBaseUrl}/chat/completions`, {
       method: 'POST',
       headers: this.openRouterHeaders,
@@ -1787,7 +1795,7 @@ Keep it practical and not too long. Base the guide only on the material metadata
     );
   }
 
-    return tools;
+    return userRole === Role.ADMIN ? tools : tools.filter(t => !["get_active_borrows", "get_active_reservations", "get_user_stats"].includes(t.function.name));
   }
 
   // ── Tool execution ─────────────────────────────────────────────
@@ -1835,20 +1843,7 @@ Keep it practical and not too long. Base the guide only on the material metadata
 
   /** Block localhost, RFC-1918, link-local, and the local API to prevent SSRF. */
   private assertSafeUrl(url: string): void {
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      throw new Error(`Invalid URL: ${url}`);
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error('Only http and https URLs are allowed');
-    }
-    const host = parsed.hostname.toLowerCase();
-    const blocked = /^(localhost|127\.|::1$|0\.0\.0\.0|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.)/.test(host);
-    if (blocked) {
-      throw new Error(`Blocked URL: requests to internal addresses are not allowed`);
-    }
+    assertPublicDocumentUrl(url);
   }
 
 
@@ -2180,7 +2175,9 @@ Keep it practical and not too long. Base the guide only on the material metadata
         }
 
         case 'get_book_details': {
-          const res = await fetch(`${API_BASE}/books/${args.bookId as string}`, { headers });
+          const bookId = String(args.bookId ?? "");
+          if (!/^[a-zA-Z0-9_-]{1,100}$/.test(bookId)) return { result: "Invalid book ID.", citations: [] };
+          const res = await fetch(`${API_BASE}/books/${bookId}`, { headers, redirect: "error", signal: AbortSignal.timeout(10000) });
           if (!res.ok) return { result: 'Book not found.', citations: [] };
           const book = await res.json() as Record<string, unknown>;
           return {
@@ -2204,6 +2201,14 @@ Keep it practical and not too long. Base the guide only on the material metadata
           const url = args.url as string;
           const question = (args.question as string) || 'the requested topic';
 
+          if (url.startsWith('/uploads/')) {
+            const book = await this.prisma.book.findFirst({ where: { isActive: true, OR: [{ pdfUrl: url }, { ebookUrl: url }] }, select: { id: true } });
+            if (!book) {
+              const ctx = await this.materialSearch.getAccessContextForUser(userId, userRole);
+              const material = await this.prisma.material.findFirst({ where: { fileUrl: url, isApproved: true, isPublished: true } });
+              if (!material || !canAccessMaterial(material, ctx)) return { result: 'Document access denied.', citations: [] };
+            }
+          }
           if (url.startsWith('/uploads/') || this.isPdfLikeUrl(url)) {
             if (!url.startsWith('/uploads/')) {
               this.assertSafeUrl(url);
@@ -2233,11 +2238,7 @@ Keep it practical and not too long. Base the guide only on the material metadata
           }
 
           this.assertSafeUrl(url);
-          const res = await fetch(url, {
-            headers: { 'User-Agent': 'LibraryBotAI/1.0' },
-            signal: AbortSignal.timeout(15000),
-          });
-          const html = await res.text();
+          const html = (await fetchPublicDocument(url, 2 * 1024 * 1024)).toString('utf8');
           const text = html
             .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
             .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
@@ -2310,11 +2311,7 @@ Keep it practical and not too long. Base the guide only on the material metadata
 
         case 'fetch_webpage': {
           this.assertSafeUrl(args.url as string);
-          const res = await fetch(args.url as string, {
-            headers: { 'User-Agent': 'LibraryBotAI/1.0' },
-            signal: AbortSignal.timeout(10000),
-          });
-          const html = await res.text();
+          const html = (await fetchPublicDocument(args.url as string, 2 * 1024 * 1024)).toString('utf8');
           const text = html
             .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
             .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
@@ -2356,7 +2353,7 @@ Keep it practical and not too long. Base the guide only on the material metadata
         }
 
         case 'get_active_borrows': {
-          if (userRole !== 'ADMIN' && userRole !== 'STAFF') {
+          if (userRole !== 'ADMIN') {
             return { result: 'Access denied: this tool is only available to staff and administrators.', citations: [] };
           }
           const [activeBorrows, mostBorrowed] = await Promise.all([
@@ -2394,7 +2391,7 @@ Keep it practical and not too long. Base the guide only on the material metadata
         }
 
         case 'get_active_reservations': {
-          if (userRole !== 'ADMIN' && userRole !== 'STAFF') {
+          if (userRole !== 'ADMIN') {
             return { result: 'Access denied: this tool is only available to staff and administrators.', citations: [] };
           }
           const reservations = await this.prisma.reservation.findMany({
@@ -2441,7 +2438,7 @@ Keep it practical and not too long. Base the guide only on the material metadata
             where: {
               status: 'PUBLISHED',
               isActive: true,
-              visibility: { in: ['PUBLIC', 'FOLLOWERS_ONLY'] },
+              visibility: 'PUBLIC',
             },
             include: {
               owner: { select: { name: true, department: true } },

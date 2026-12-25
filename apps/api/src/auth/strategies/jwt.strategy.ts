@@ -31,7 +31,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: TokenPayloadDto) {
     const user = await this.authService.getUserById(payload.sub);
     
-    if (!user) {
+    if (!user || !user.emailVerifiedAt || !Number.isInteger(payload.sessionVersion) || payload.sessionVersion !== user.sessionVersion) {
       throw new UnauthorizedException('User not found or inactive');
     }
 

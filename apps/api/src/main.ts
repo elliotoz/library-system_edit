@@ -77,6 +77,13 @@ async function validateStartupConfig(
   }
 
   const nodeEnv = config.get<string>("NODE_ENV", "development");
+  if (nodeEnv === "production") {
+    if (!config.get<string>("DATABASE_URL")) throw new Error("DATABASE_URL required");
+    if (jwtSecret.includes("demo") || jwtSecret.length < 48) throw new Error("Generate a unique production JWT_SECRET of at least 48 characters");
+    const origins = parseCorsOrigins(config.get<string>("CORS_ORIGIN", ""));
+    if (!origins.length || origins.some((origin) => !origin.startsWith("https://") || new URL(origin).origin !== origin)) throw new Error("Production CORS_ORIGIN must contain exact HTTPS origins");
+    if (config.get<string>("STORAGE_PROVIDER", "local") !== "local") throw new Error("Production storage must use protected local storage until private S3 is validated");
+  }
   const port = parseInt(config.get<string>("PORT", "3001"), 10);
   const corsOrigin = config.get<string>("CORS_ORIGIN", "http://localhost:3000");
   const storageProvider = config.get<string>("STORAGE_PROVIDER", "local");
@@ -144,7 +151,7 @@ async function bootstrap() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: startupConfig.nodeEnv === "production" ? undefined : false,
       crossOriginEmbedderPolicy: false,
       crossOriginResourcePolicy: false,
     }),
@@ -163,9 +170,15 @@ async function bootstrap() {
     credentials: true,
   });
 
-  const uploadsDir = resolve(process.cwd(), "uploads");
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  app.getHttpAdapter().getInstance().use("/uploads", require("express").static(uploadsDir));
+  app.use((req: any, res: any, next: any) => {
+    if (startupConfig.nodeEnv === "production" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      const origin = req.headers.origin;
+      if (typeof origin !== "string" || !corsOrigins.includes(origin)) {
+        return res.status(403).json({ message: "Untrusted request origin" });
+      }
+    }
+    next();
+  });
 
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.useGlobalPipes(
@@ -188,7 +201,7 @@ async function bootstrap() {
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup("api/docs", app, document);
+  if (startupConfig.nodeEnv !== "production") SwaggerModule.setup("api/docs", app, document);
 
   await app.listen(startupConfig.port);
 

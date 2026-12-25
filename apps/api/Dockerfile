@@ -1,17 +1,12 @@
-FROM node:20-slim AS base
-
-RUN apt-get update -y && apt-get install -y openssl
-
-FROM base AS deps
+FROM node:24-bookworm-slim AS development
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY package*.json ./
-COPY prisma ./prisma/
-RUN npm install
-RUN npx prisma generate
-
-FROM base AS development
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+RUN npm ci --no-audit --no-fund
+COPY apps/api apps/api
+RUN npm --workspace api run prisma:generate
+WORKDIR /app/apps/api
 EXPOSE 3001
 CMD ["npm", "run", "start:dev"]

@@ -130,6 +130,7 @@ cookie.txt
 
 # Allow env templates to be committed
 !.env.example
+!.env.production.example
 !apps/api/.env.example
 !apps/web/.env.example
 

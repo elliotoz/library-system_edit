@@ -30,7 +30,6 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'User login' })
@@ -48,8 +47,8 @@ export class AuthController {
     res.cookie('access_token', result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      sameSite: 'lax',
+      maxAge: 8 * 60 * 60 * 1000,
       path: '/',
     });
 
@@ -61,11 +60,12 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Logout and clear session cookie' })
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(@CurrentUser('id') userId: string, @Res({ passthrough: true }) res: Response) {
+    await this.authService.revokeSessions(userId);
     res.clearCookie('access_token', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      sameSite: 'lax',
       path: '/',
     });
     return { message: 'Logged out successfully' };
@@ -107,7 +107,6 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register new user with email/password' })
@@ -119,7 +118,6 @@ export class AuthController {
 
   @Public()
   @Post('verify-email')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify email with 6-digit code' })
@@ -131,7 +129,6 @@ export class AuthController {
 
   @Public()
   @Post('resend-verification')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resend email verification code' })
@@ -142,7 +139,6 @@ export class AuthController {
 
   @Public()
   @Post('forgot-password')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset email' })
@@ -153,7 +149,6 @@ export class AuthController {
 
   @Public()
   @Post('reset-password')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password with token' })
@@ -198,8 +193,8 @@ export class AuthController {
     res.cookie('access_token', result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      sameSite: 'lax',
+      maxAge: 8 * 60 * 60 * 1000,
       path: '/',
     });
 
@@ -223,7 +218,8 @@ export class AuthController {
     const googleClientSecret = this.configService.get<string>('GOOGLE_CLIENT_SECRET');
 
     return {
-      googleOAuthEnabled: !!(googleClientId && googleClientSecret),
+      registrationEnabled: process.env.NODE_ENV !== "production",
+      googleOAuthEnabled: process.env.NODE_ENV !== "production" && process.env.ENABLE_GOOGLE_OAUTH === "true" && !!(googleClientId && googleClientSecret),
       smtpEnabled: this.mailService.isConfigured(),
       aiEnabled: this.aiService.isAvailable(),
     };

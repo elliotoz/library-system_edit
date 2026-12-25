@@ -1,9 +1,9 @@
 // src/auth/auth.service.ts
-import { Injectable, UnauthorizedException, BadRequestException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
-import { randomInt, randomBytes } from 'crypto';
+import { randomInt, randomBytes, createHash, createHmac } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { LoginDto, AuthResponseDto, TokenPayloadDto, RegisterDto, VerifyEmailDto, ResendVerificationDto, ForgotPasswordDto, ResetPasswordDto } from './dto/auth.dto';
@@ -39,6 +39,7 @@ export class AuthService {
 
     this.logger.debug(`[validateUser] User found: ${user.id} (${user.name}), isActive=${user.isActive}`);
 
+    if (Buffer.byteLength(password, "utf8") > 72) return null;
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
@@ -69,7 +70,7 @@ export class AuthService {
     this.logger.log(`[validateUser] ✅ User validated successfully: ${email}`);
 
     // Remove password from response
-    const { password: _, ...result } = user;
+    const { password: _, passwordResetToken, passwordResetExpiry, emailVerificationToken, emailVerificationExpiry, ...result } = user;
     return result;
   }
 
@@ -93,6 +94,7 @@ export class AuthService {
     // Create JWT payload
     const payload: TokenPayloadDto = {
       sub: user.id,
+      sessionVersion: user.sessionVersion,
       email: user.email,
       role: user.role,
     };
@@ -145,13 +147,21 @@ export class AuthService {
       return null;
     }
 
-    const { password: _, ...result } = user;
+    const { password: _, passwordResetToken, passwordResetExpiry, emailVerificationToken, emailVerificationExpiry, ...result } = user;
     return result;
   }
 
   /**
    * Generate a 6-digit verification code
    */
+  private hashCode(code: string): string {
+    return createHmac("sha256", this.configService.getOrThrow<string>("JWT_SECRET")).update(code).digest("hex");
+  }
+
+  async revokeSessions(userId: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
+  }
+
   private generateVerificationCode(): string {
     return String(randomInt(100000, 999999));
   }
@@ -160,6 +170,7 @@ export class AuthService {
    * Register a new user with email/password
    */
   async register(dto: RegisterDto) {
+    if (process.env.NODE_ENV === "production") throw new ForbiddenException("Contact the library to obtain an account.");
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
@@ -168,7 +179,8 @@ export class AuthService {
       throw new ConflictException('An account with this email already exists');
     }
 
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
+    if (Buffer.byteLength(dto.password, "utf8") > 72) throw new BadRequestException("Password must be at most 72 UTF-8 bytes");
+    const hashedPassword = await bcrypt.hash(dto.password, 12);
     const verificationCode = this.generateVerificationCode();
     const verificationExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
@@ -181,7 +193,7 @@ export class AuthService {
           name: dto.name,
           studentId: dto.studentId || undefined,
           authProvider: 'LOCAL',
-          emailVerificationToken: verificationCode,
+          emailVerificationToken: this.hashCode(verificationCode),
           emailVerificationExpiry: verificationExpiry,
         },
       });
@@ -230,7 +242,7 @@ export class AuthService {
     }
 
     if (
-      user.emailVerificationToken !== dto.code ||
+      user.emailVerificationToken !== this.hashCode(dto.code) ||
       !user.emailVerificationExpiry ||
       user.emailVerificationExpiry < new Date()
     ) {
@@ -278,7 +290,7 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        emailVerificationToken: verificationCode,
+        emailVerificationToken: this.hashCode(verificationCode),
         emailVerificationExpiry: verificationExpiry,
       },
     });
@@ -341,7 +353,7 @@ export class AuthService {
       throw new BadRequestException('Your account has been deactivated. Please contact the administrator.');
     }
 
-    const { password: _, ...result } = user;
+    const { password: _, passwordResetToken, passwordResetExpiry, emailVerificationToken, emailVerificationExpiry, ...result } = user;
     return result;
   }
 
@@ -351,6 +363,7 @@ export class AuthService {
   generateTokenForUser(user: any): AuthResponseDto {
     const payload: TokenPayloadDto = {
       sub: user.id,
+      sessionVersion: user.sessionVersion,
       email: user.email,
       role: user.role,
     };
@@ -379,6 +392,7 @@ export class AuthService {
    */
   async forgotPassword(dto: ForgotPasswordDto) {
     const genericMessage = 'If an account exists with this email, a password reset link has been sent.';
+    if (!this.mailService.isConfigured()) return { message: genericMessage };
 
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
@@ -402,12 +416,12 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        passwordResetToken: resetToken,
+        passwordResetToken: createHash("sha256").update(resetToken).digest("hex"),
         passwordResetExpiry: resetExpiry,
       },
     });
 
-    await this.mailService.sendPasswordResetEmail(user.email, resetToken);
+    await this.mailService.sendPasswordResetEmail(user.email, resetToken).catch(() => undefined);
 
     return { message: genericMessage };
   }
@@ -418,7 +432,7 @@ export class AuthService {
   async resetPassword(dto: ResetPasswordDto) {
     const user = await this.prisma.user.findFirst({
       where: {
-        passwordResetToken: dto.token,
+        passwordResetToken: createHash("sha256").update(dto.token).digest("hex"),
         passwordResetExpiry: { gt: new Date() },
       },
     });
@@ -427,17 +441,20 @@ export class AuthService {
       throw new BadRequestException('Invalid or expired reset token');
     }
 
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
+    if (Buffer.byteLength(dto.password, "utf8") > 72) throw new BadRequestException("Password must be at most 72 UTF-8 bytes");
+    const hashedPassword = await bcrypt.hash(dto.password, 12);
 
-    await this.prisma.user.update({
-      where: { id: user.id },
+    const reset = await this.prisma.user.updateMany({
+      where: { id: user.id, passwordResetToken: user.passwordResetToken, passwordResetExpiry: { gt: new Date() } },
       data: {
+        sessionVersion: { increment: 1 },
         password: hashedPassword,
         passwordResetToken: null,
         passwordResetExpiry: null,
       },
     });
 
+    if (reset.count !== 1) throw new BadRequestException('Invalid or expired reset token');
     return { message: 'Password reset successfully. You can now log in with your new password.' };
   }
 
@@ -467,10 +484,11 @@ export class AuthService {
       throw new BadRequestException('New password must be different from current password');
     }
 
+    if (Buffer.byteLength(newPassword, "utf8") > 72) throw new BadRequestException("Password must be at most 72 UTF-8 bytes");
     const hashed = await bcrypt.hash(newPassword, 12);
     await this.prisma.user.update({
       where: { id: userId },
-      data: { password: hashed },
+      data: { password: hashed, sessionVersion: { increment: 1 }, passwordResetToken: null, passwordResetExpiry: null },
     });
   }
 
@@ -506,7 +524,7 @@ export class AuthService {
       },
     });
 
-    const { password: _, ...userWithoutPassword } = user;
+    const { password: _, passwordResetToken, passwordResetExpiry, emailVerificationToken, emailVerificationExpiry, sessionVersion, ...userWithoutPassword } = user;
 
     return {
       ...userWithoutPassword,

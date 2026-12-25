@@ -146,7 +146,7 @@ export class UsersService {
     if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
     if (dto.bio !== undefined) data.bio = dto.bio;
     if (dto.department !== undefined) data.department = dto.department;
-    if (dto.courses !== undefined) data.courses = dto.courses;
+
 
     return this.prisma.user.update({
       where: { id: userId },
@@ -363,7 +363,7 @@ export class UsersService {
 
     await this.prisma.user.update({
       where: { id: userId },
-      data: { isActive: false },
+      data: { isActive: false, sessionVersion: { increment: 1 } },
     });
 
     return { message: 'User deactivated successfully' };

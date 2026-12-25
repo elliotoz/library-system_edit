@@ -15,6 +15,7 @@ async function hashPassword(password: string): Promise<string> {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === "production") throw new Error("Demo seeding is forbidden in production");
   console.log('🌱 Starting database seed...\n');
 
   // ============================================

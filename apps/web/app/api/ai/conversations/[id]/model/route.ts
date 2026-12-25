@@ -13,6 +13,7 @@ export async function PATCH(
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
+      Origin: request.headers.get("origin") || "",
       Cookie: request.headers.get('cookie') || '',
     },
     body,

@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     conversationId ? `?conversationId=${conversationId}` : ''
   }`;
 
-  const response = await fetch(url, { headers: { Cookie: cookieHeader } });
+  const response = await fetch(url, { headers: { Origin: request.headers.get("origin") || "", Cookie: cookieHeader } });
   if (!response.ok) return Response.json([]);
   return Response.json(await response.json());
 }
