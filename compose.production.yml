@@ -21,10 +21,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.production
-      target: api
+      target: migration
     environment:
       DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set migration database URL}
-    command: ["./../../node_modules/.bin/prisma", "migrate", "deploy"]
     depends_on:
       postgres:
         condition: service_healthy
