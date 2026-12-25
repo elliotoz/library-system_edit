@@ -171,6 +171,7 @@ async function bootstrap() {
   });
 
   app.use((req: any, res: any, next: any) => {
+    res.setHeader("Cache-Control", "private, no-store");
     if (startupConfig.nodeEnv === "production" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
       const origin = req.headers.origin;
       if (typeof origin !== "string" || !corsOrigins.includes(origin)) {

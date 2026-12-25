@@ -4,7 +4,7 @@ This branch is a staging candidate, not authorization to expose the system to th
 
 ## Local development
 
-Copy root `.env.example` to `.env`. Set the existing PostgreSQL volume's current password (or rotate the role password using your authenticated PostgreSQL administrator and update both environment files). Do not delete a database volume to fix a password mismatch. Set `apps/api/.env` and `apps/web/.env.local` from their templates. Use the same randomly generated JWT secret in both.
+Use Node.js 24 LTS for development and production. Copy root `.env.example` to `.env`. Set the existing PostgreSQL volume's current password (or rotate the role password using your authenticated PostgreSQL administrator and update both environment files). Do not delete a database volume to fix a password mismatch. Set `apps/api/.env` and `apps/web/.env.local` from their templates. Use the same randomly generated JWT secret in both.
 
 Run `npm ci`, `npm run db:start`, `npm run db:migrate`, then `npm run dev`. Seed only a disposable development database; the seed script deletes existing data. The full Docker development stack is opt-in with `npm run docker:up`.
 

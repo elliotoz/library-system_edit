@@ -26,7 +26,7 @@
     "clsx": "^2.1.0",
     "framer-motion": "^12.38.0",
     "jose": "^6.2.2",
-    "katex": "^0.16.45",
+    "katex": "^0.18.2",
     "lucide-react": "^0.312.0",
     "mathjs": "^15.2.0",
     "mermaid": "^11.15.0",
@@ -46,7 +46,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
+    "@types/node": "^24.0.0",
     "@types/react": "^18.2.47",
     "@types/react-dom": "^18.2.18",
     "@types/react-plotly.js": "^2.6.4",
@@ -61,6 +61,6 @@
     "stylelint-config-standard": "^39.0.1",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.3.3",
-    "vitest": "^2.1.9"
+    "vitest": "^5.1.2"
   }
 }
