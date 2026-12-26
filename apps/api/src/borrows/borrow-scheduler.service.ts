@@ -85,16 +85,22 @@ export class BorrowSchedulerService implements OnModuleInit, OnModuleDestroy {
     let expired = 0;
 
     for (const reservation of stale) {
-      await this.prisma.$transaction([
-        this.prisma.reservation.updateMany({
-          where: { id: reservation.id, status: { in: [ReservationStatus.PENDING, ReservationStatus.APPROVED, ReservationStatus.READY_FOR_PICKUP] } },
+      const changed = await this.prisma.$transaction(async (tx) => {
+        const transition = await tx.reservation.updateMany({
+          where: { id: reservation.id, OR: [
+            { status: { in: [ReservationStatus.PENDING, ReservationStatus.APPROVED] }, expiresAt: { lt: now } },
+            { status: ReservationStatus.READY_FOR_PICKUP, pickupDeadline: { lt: now } },
+          ] },
           data: { status: ReservationStatus.EXPIRED },
-        }),
-        this.prisma.bookCopy.updateMany({
+        });
+        if (!transition.count) return false;
+        await tx.bookCopy.updateMany({
           where: { id: reservation.bookCopyId, status: BookCopyStatus.RESERVED },
           data: { status: BookCopyStatus.AVAILABLE },
-        }),
-      ]);
+        });
+        return true;
+      });
+      if (!changed) continue;
 
       await this.notifications.create({
         userId: reservation.userId,

@@ -1,4 +1,4 @@
-import { Controller, Post, Patch, Get, Delete, Body, Req, Res, Param, Query, UseGuards, HttpCode, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Patch, Get, Delete, Body, Req, Res, Param, Query, UseGuards, HttpCode, BadRequestException, ForbiddenException, HttpException } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -14,6 +14,7 @@ import { ScanCoverDto } from './dto/scan-cover.dto';
 import { ChatDto } from './dto/chat.dto';
 import { UpdateModelPreferenceDto } from './dto/update-model-preference.dto';
 import { Role } from '@prisma/client';
+import { PrismaService } from "../prisma/prisma.service";
 import { Request, Response } from 'express';
 
 @ApiTags('ai')
@@ -24,7 +25,20 @@ export class AiController {
     private readonly agentService: AgentService,
     private readonly openRouter: OpenRouterProvider,
     private readonly tokenTrackerService: TokenTrackerService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  private async reserveQuota(userId: string) {
+    if (process.env.NODE_ENV === 'production' && process.env.AI_EXTERNAL_PROCESSING_APPROVED !== 'true') {
+      throw new ForbiddenException('External AI processing has not been approved');
+    }
+    const limit = 30;
+    const rows = await this.prisma.$queryRaw<Array<{ count: number }>>`INSERT INTO "ai_daily_quota" ("userId", "day", "count")
+      VALUES (${userId}, (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, 1)
+      ON CONFLICT ("userId", "day") DO UPDATE SET "count" = "ai_daily_quota"."count" + 1
+      WHERE "ai_daily_quota"."count" < ${limit} RETURNING "count"`;
+    if (!rows.length) throw new HttpException('Daily AI request limit reached', 429);
+  }
 
   // ── Agentic endpoints (Path A) ──────────────────────────────────
 
@@ -162,7 +176,7 @@ export class AiController {
   }
 
   @Post('chat')
-  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @UseGuards(JwtAuthGuard)
   @Throttle({ default: { ttl: 60000, limit: 15 } })
   @ApiBearerAuth()
   @HttpCode(200)
@@ -173,6 +187,7 @@ export class AiController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    await this.reserveQuota(userId);
     const cookieHeader = req.headers.cookie || '';
 
     res.setHeader('Content-Type', 'text/event-stream');
@@ -184,7 +199,7 @@ export class AiController {
       const stream = this.agentService.chatStream(
         userId,
         body.message,
-        body.history ?? [],
+        (body.history ?? []).filter(m => m && ['user','assistant'].includes(m.role) && typeof m.content === 'string').slice(-12).map(m => ({ ...m, content: m.content.slice(0, 4000) })),
         body.hasImage ?? false,
         body.imageBase64 ?? null,
         cookieHeader,
@@ -205,7 +220,7 @@ export class AiController {
         }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const msg = 'AI request failed. Please try again later.';
       res.write(`data: ${JSON.stringify({ error: msg })}\n\n`);
     }
 
@@ -246,7 +261,8 @@ export class AiController {
   @ApiOperation({ summary: 'Scan a book cover image and extract metadata' })
   @ApiResponse({ status: 200, description: 'Extracted book metadata' })
   @ApiResponse({ status: 403, description: 'Admin only' })
-  scanCover(@Body() dto: ScanCoverDto) {
+  async scanCover(@CurrentUser("id") userId: string, @Body() dto: ScanCoverDto) {
+    await this.reserveQuota(userId);
     return this.openRouter.scanBookCover(dto.image);
   }
 }

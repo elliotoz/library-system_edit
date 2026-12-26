@@ -166,6 +166,7 @@ export class ReservationsService {
 
     try {
       result = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
         // Reservation limit check is inside the transaction so it is consistent
         // with concurrent creates for the same user.
         const activeReservations = await tx.reservation.count({
@@ -190,6 +191,7 @@ export class ReservationsService {
         const availableCopy = await tx.bookCopy.findFirst({
           where: {
             bookId: dto.bookId,
+            book: { isActive: true },
             branchId: dto.branchId,
             status: BookCopyStatus.AVAILABLE,
           },
@@ -299,8 +301,8 @@ export class ReservationsService {
       throw new ForbiddenException("You can only cancel your own reservations");
     }
 
-    if (reservation.status === ReservationStatus.COLLECTED) {
-      throw new BadRequestException("Cannot cancel a collected reservation");
+    if (![ReservationStatus.PENDING, ReservationStatus.APPROVED, ReservationStatus.READY_FOR_PICKUP].some(status => status === reservation.status)) {
+      throw new BadRequestException("Cannot cancel an inactive reservation");
     }
 
     if (reservation.status === ReservationStatus.CANCELLED) {
@@ -309,7 +311,7 @@ export class ReservationsService {
 
     const [updatedReservation] = await this.prisma.$transaction([
       this.prisma.reservation.update({
-        where: { id: reservationId },
+        where: { id: reservationId, status: reservation.status },
         data: { status: ReservationStatus.CANCELLED },
         include: {
           bookCopy: { include: { book: true } },
@@ -317,7 +319,7 @@ export class ReservationsService {
         },
       }),
       this.prisma.bookCopy.update({
-        where: { id: reservation.bookCopyId },
+        where: { id: reservation.bookCopyId, status: BookCopyStatus.RESERVED },
         data: { status: BookCopyStatus.AVAILABLE },
       }),
     ]);
@@ -345,7 +347,7 @@ export class ReservationsService {
     }
 
     const updatedReservation = await this.prisma.reservation.update({
-      where: { id: reservationId },
+      where: { id: reservationId, status: ReservationStatus.PENDING, expiresAt: { gt: new Date() } },
       data: {
         status: ReservationStatus.APPROVED,
       },
@@ -399,7 +401,7 @@ export class ReservationsService {
     pickupDeadline.setDate(pickupDeadline.getDate() + 2);
 
     const updatedReservation = await this.prisma.reservation.update({
-      where: { id: reservationId },
+      where: { id: reservationId, status: ReservationStatus.APPROVED, expiresAt: { gt: new Date() } },
       data: {
         status: ReservationStatus.READY_FOR_PICKUP,
         pickupDeadline,
@@ -463,7 +465,7 @@ export class ReservationsService {
 
     const [updatedReservation] = await this.prisma.$transaction([
       this.prisma.reservation.update({
-        where: { id: reservationId },
+        where: { id: reservationId, status: reservation.status },
         data: {
           status: ReservationStatus.CANCELLED,
           notes: `Rejected: ${reason}`,
@@ -474,7 +476,7 @@ export class ReservationsService {
         },
       }),
       this.prisma.bookCopy.update({
-        where: { id: reservation.bookCopyId },
+        where: { id: reservation.bookCopyId, status: BookCopyStatus.RESERVED },
         data: { status: BookCopyStatus.AVAILABLE },
       }),
     ]);
@@ -626,7 +628,7 @@ export class ReservationsService {
       // Atomically transition the reservation. If count is 0 a concurrent
       // request already collected or the state changed — surface a clean error.
       const transitioned = await tx.reservation.updateMany({
-        where: { id: reservationId, status: ReservationStatus.READY_FOR_PICKUP },
+        where: { id: reservationId, status: ReservationStatus.READY_FOR_PICKUP, pickupDeadline: { gt: new Date() } },
         data: { status: ReservationStatus.COLLECTED },
       });
 
@@ -643,7 +645,7 @@ export class ReservationsService {
       const borrowDays = borrowPolicy?.maxBorrowDays ?? 14;
 
       const activeBorrowCount = await tx.borrow.count({
-        where: { userId: reservation.user.id, status: "ACTIVE" },
+        where: { userId: reservation.user.id, status: { in: ["ACTIVE", "OVERDUE"] } },
       });
 
       if (activeBorrowCount >= maxBorrows) {
@@ -667,7 +669,7 @@ export class ReservationsService {
       });
 
       await tx.bookCopy.update({
-        where: { id: reservation.bookCopyId },
+        where: { id: reservation.bookCopyId, status: BookCopyStatus.RESERVED },
         data: { status: BookCopyStatus.BORROWED },
       });
 

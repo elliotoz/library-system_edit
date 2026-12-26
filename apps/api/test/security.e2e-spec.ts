@@ -251,13 +251,13 @@ describe("Security E2E", () => {
         .expect(403);
     });
 
-    it("returns 201 when an instructor creates a material", async () => {
+    it("returns 403 when an instructor creates a material", async () => {
       const { cookie } = await loginAs(app, "instructor");
       await request(server)
         .post("/materials")
         .set("Cookie", cookie)
         .send(validDto)
-        .expect(201);
+        .expect(403);
     });
 
     it("returns 201 when an admin creates a material", async () => {
@@ -301,14 +301,13 @@ describe("Security E2E", () => {
         .expect(403);
     });
 
-    it("returns 201 when an instructor uploads a material file", async () => {
+    it("returns 403 when an instructor uploads a material file", async () => {
       const { cookie } = await loginAs(app, "instructor");
-      const res = await request(server)
+      await request(server)
         .post("/materials/upload")
         .set("Cookie", cookie)
         .attach("file", Buffer.from("%PDF-1.4 fake"), { filename: "test.pdf", contentType: "application/pdf" })
-        .expect(201);
-      if (res.body.fileUrl) uploadedFiles.push(res.body.fileUrl as string);
+        .expect(403);
     });
 
     it("returns 201 when an admin uploads a material file", async () => {

@@ -266,7 +266,7 @@ export class BorrowsService {
     // Use transaction to update borrow, book copy, and create fine if overdue
     const txOps: any[] = [
       this.prisma.borrow.update({
-        where: { id: borrowId },
+        where: { id: borrowId, status: { in: [BorrowStatus.ACTIVE, BorrowStatus.OVERDUE] } },
         data: {
           status: BorrowStatus.RETURNED,
           returnedAt: now,
@@ -279,7 +279,7 @@ export class BorrowsService {
         },
       }),
       this.prisma.bookCopy.update({
-        where: { id: borrow.bookCopyId },
+        where: { id: borrow.bookCopyId, status: BookCopyStatus.BORROWED },
         data: { status: BookCopyStatus.AVAILABLE },
       }),
     ];

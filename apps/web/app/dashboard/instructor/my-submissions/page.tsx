@@ -96,13 +96,6 @@ export default function MySubmissionsPage() {
             Track your submitted research and materials
           </p>
         </div>
-        <Link
-          href="/dashboard/instructor/submit-material"
-          className="flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2 text-white hover:bg-primary-600"
-        >
-          <Plus className="h-4 w-4" />
-          Submit New
-        </Link>
       </div>
 
       {/* Stats */}
@@ -140,15 +133,8 @@ export default function MySubmissionsPage() {
               No submissions yet
             </h3>
             <p className="mt-1 text-gray-500 dark:text-gray-400">
-              Share your first research or material
+              Contact the library administrator to submit research or materials
             </p>
-            <Link
-              href="/dashboard/instructor/submit-material"
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2 text-white hover:bg-primary-600"
-            >
-              <Plus className="h-4 w-4" />
-              Submit Material
-            </Link>
           </div>
         ) : (
           <div className="divide-y divide-gray-200 dark:divide-gray-700">

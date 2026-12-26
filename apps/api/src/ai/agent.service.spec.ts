@@ -252,7 +252,7 @@ function makeMostBorrowedBooksPrisma() {
 
 describe('AgentService read_ebook', () => {
   it('reads managed local PDFs through the book document service', async () => {
-    const prisma = {};
+    const prisma = { book: { findFirst: jest.fn().mockResolvedValue({ id: 'book-1' }) } };
     const catalogSearch = {};
     const toolHooks = {};
     const tokenTracker = {};
@@ -1753,7 +1753,7 @@ describe('AgentService literal chart rendering', () => {
 
 describe('AgentService read_ebook structure questions', () => {
   it('returns a focused table-of-contents excerpt for chapter questions', async () => {
-    const prisma = {};
+    const prisma = { book: { findFirst: jest.fn().mockResolvedValue({ id: 'book-1' }) } };
     const catalogSearch = {};
     const toolHooks = {};
     const tokenTracker = {};
@@ -1795,7 +1795,7 @@ describe('AgentService read_ebook structure questions', () => {
 
     const result = await service['executeToolInner'](
       'read_ebook',
-      { url: 'https://example.com/linux-command-line.pdf', question: 'What are the chapters in this book? Show the table of contents.' },
+      { url: 'https://www.gutenberg.org/linux-command-line.pdf', question: 'What are the chapters in this book? Show the table of contents.' },
       'user-1',
       'STUDENT',
       '',

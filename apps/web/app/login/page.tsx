@@ -30,6 +30,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registrationEnabled, setRegistrationEnabled] = useState(false);
   const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [focusedInput, setFocusedInput] = useState<string | null>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
@@ -39,7 +40,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     authApi.getConfig()
-      .then((c) => setGoogleOAuthEnabled(c.googleOAuthEnabled))
+      .then((c) => { setGoogleOAuthEnabled(c.googleOAuthEnabled); setRegistrationEnabled(c.registrationEnabled); })
       .catch(() => setGoogleOAuthEnabled(false));
   }, []);
 
@@ -346,12 +347,12 @@ export default function LoginPage() {
                       </p>
                     )}
 
-                    <p className="text-center text-sm mt-5" style={{ color: 'rgba(255,255,255,0.35)' }}>
+                    {registrationEnabled ? <p className="text-center text-sm mt-5" style={{ color: 'rgba(255,255,255,0.35)' }}>
                       Don&apos;t have an account?{' '}
                       <Link href="/signup" className="text-teal-400 hover:text-teal-300 font-medium transition-colors">
                         Sign up
                       </Link>
-                    </p>
+                    </p> : <p className="text-center text-sm mt-5 text-gray-400">Contact the library for an account.</p>}
                   </div>
                 </div>
               </div>

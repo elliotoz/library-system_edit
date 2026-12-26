@@ -15,7 +15,7 @@ type AccessControlledMaterial = {
 };
 
 export function isPrivilegedMaterialRole(role: Role): boolean {
-  return role === Role.ADMIN || role === Role.STAFF;
+  return role === Role.ADMIN;
 }
 
 export function canAccessMaterial(

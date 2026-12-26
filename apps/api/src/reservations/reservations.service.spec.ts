@@ -67,6 +67,7 @@ describe("ReservationsService", () => {
     });
     prisma.$transaction.mockImplementation(async (callback: any) =>
       callback({
+        $executeRaw: jest.fn(),
         reservation: {
           count: jest.fn().mockResolvedValue(0),
           create: jest.fn(),
@@ -110,6 +111,7 @@ describe("ReservationsService", () => {
     });
     prisma.$transaction.mockImplementation(async (callback: any) =>
       callback({
+        $executeRaw: jest.fn(),
         reservation: {
           // 3 active = limit reached; one of them is APPROVED
           count: jest.fn().mockResolvedValue(3),
@@ -130,6 +132,7 @@ describe("ReservationsService", () => {
     // Verify the count query included APPROVED in the active statuses
     const txCallback = (prisma.$transaction as jest.Mock).mock.calls[0][0];
     const fakeTx = {
+      $executeRaw: jest.fn(),
       reservation: { count: jest.fn().mockResolvedValue(3), create: jest.fn() },
       bookCopy: { findFirst: jest.fn(), updateMany: jest.fn() },
     };

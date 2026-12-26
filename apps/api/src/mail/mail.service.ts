@@ -29,6 +29,9 @@ export class MailService implements OnModuleInit {
       host,
       port: Number(this.config.get<string>('SMTP_PORT') || '587'),
       secure: this.config.get<string>('SMTP_PORT') === '465',
+      requireTLS: process.env.NODE_ENV === 'production' && this.config.get<string>('SMTP_PORT') !== '465',
+      disableFileAccess: true,
+      disableUrlAccess: true,
       auth: {
         user: this.config.get<string>('SMTP_USER') || '',
         pass: this.config.get<string>('SMTP_PASS') || '',

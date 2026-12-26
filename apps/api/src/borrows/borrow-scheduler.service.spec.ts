@@ -62,7 +62,7 @@ describe("BorrowSchedulerService", () => {
         },
       ])
       .mockResolvedValueOnce([]);
-    prisma.$transaction.mockResolvedValue(undefined);
+    prisma.$transaction.mockImplementation(async (fn: any) => fn(prisma));
     prisma.borrow.findMany.mockResolvedValue([]);
     const service = new BorrowSchedulerService(prisma as any, notifications as any);
 
@@ -72,7 +72,10 @@ describe("BorrowSchedulerService", () => {
     expect(prisma.reservation.updateMany).toHaveBeenCalledWith({
       where: {
         id: "res-1",
-        status: { in: [ReservationStatus.PENDING, ReservationStatus.APPROVED, ReservationStatus.READY_FOR_PICKUP] },
+        OR: [
+          { status: { in: [ReservationStatus.PENDING, ReservationStatus.APPROVED] }, expiresAt: { lt: expect.any(Date) } },
+          { status: ReservationStatus.READY_FOR_PICKUP, pickupDeadline: { lt: expect.any(Date) } },
+        ],
       },
       data: { status: ReservationStatus.EXPIRED },
     });

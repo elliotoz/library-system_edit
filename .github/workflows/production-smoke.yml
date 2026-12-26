@@ -1,0 +1,134 @@
+name: Production smoke test
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate disposable environment
+        shell: bash
+        run: |
+          umask 077
+          owner=$(openssl rand -hex 32)
+          app=$(openssl rand -hex 32)
+          jwt=$(openssl rand -hex 32)
+          password=$(openssl rand -hex 24)
+          for value in "$owner" "$app" "$jwt" "$password"; do
+            echo "::add-mask::$value"
+          done
+          cat > "$RUNNER_TEMP/library-ci.env" <<EOF
+          DOMAIN=localhost
+          POSTGRES_PASSWORD=$owner
+          POSTGRES_APP_PASSWORD=$app
+          MIGRATION_DATABASE_URL=postgresql://library_owner:$owner@postgres:5432/library_system?schema=public
+          DATABASE_URL=postgresql://library_app:$app@postgres:5432/library_system?schema=public
+          JWT_SECRET=$jwt
+          AI_EXTERNAL_PROCESSING_APPROVED=false
+          AI_ALLOW_PAID_MODELS=false
+          EOF
+          echo "SMOKE_PASSWORD=$password" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/compose.ci.yml" <<'EOF'
+          services:
+            gateway:
+              ports: !override
+                - "127.0.0.1:80:80"
+                - "127.0.0.1:443:443"
+          EOF
+      - name: Build and start isolated production containers
+        shell: bash
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/library-ci.env" -f compose.production.yml -f "$RUNNER_TEMP/compose.ci.yml" -p library-ci up -d --build
+          docker compose --env-file "$RUNNER_TEMP/library-ci.env" -f compose.production.yml -f "$RUNNER_TEMP/compose.ci.yml" -p library-ci ps -a
+      - name: Verify database role and provision disposable accounts
+        shell: bash
+        run: |
+          set -euo pipefail
+          dc() { docker compose --env-file "$RUNNER_TEMP/library-ci.env" -f compose.production.yml -f "$RUNNER_TEMP/compose.ci.yml" -p library-ci "$@"; }
+          test "$(dc exec -T api id -u)" != 0
+          test "$(dc exec -T web id -u)" != 0
+          dc exec -T postgres sh -ec 'export PGPASSWORD="$POSTGRES_APP_PASSWORD"; psql -h localhost -U library_app -d library_system -v ON_ERROR_STOP=1 -tAc "SELECT current_user = '\''library_app'\'' AND NOT has_schema_privilege(current_user, '\''public'\'', '\''CREATE'\'') AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole FROM pg_roles WHERE rolname=current_user"' | grep -qx t
+          for role in STUDENT INSTRUCTOR STAFF ADMIN; do
+            email="smoke-${role,,}@example.invalid"
+            dc exec -T -e "PROVISION_EMAIL=$email" -e "PROVISION_NAME=Smoke $role" -e "PROVISION_ROLE=$role" -e "PROVISION_PASSWORD=$SMOKE_PASSWORD" api node dist/src/scripts/provision-user.js
+          done
+      - name: Verify HTTPS and application access controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          dc() { docker compose --env-file "$RUNNER_TEMP/library-ci.env" -f compose.production.yml -f "$RUNNER_TEMP/compose.ci.yml" -p library-ci "$@"; }
+          for i in $(seq 1 60); do
+            if dc exec -T gateway cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/ci-ca.crt" 2>/dev/null && curl -fsS --cacert "$RUNNER_TEMP/ci-ca.crt" https://localhost/api/health/ready > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS --cacert "$RUNNER_TEMP/ci-ca.crt" https://localhost/api/health/ready > /dev/null
+          python3 - <<'PY'
+          import json, os, ssl, urllib.request, urllib.error
+          from http.cookies import SimpleCookie
+          base = "https://localhost"
+          tls = ssl.create_default_context(cafile=os.path.join(os.environ["RUNNER_TEMP"], "ci-ca.crt"))
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          client = urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls), NoRedirect())
+          def request(path, expected, method="GET", data=None, cookie=None, origin=base):
+              headers = {"Origin": origin}
+              if cookie:
+                  headers["Cookie"] = cookie
+              if data is not None:
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(base + path, data=None if data is None else json.dumps(data).encode(), headers=headers, method=method)
+              try:
+                  response = client.open(req, timeout=30)
+              except urllib.error.HTTPError as error:
+                  response = error
+              with response:
+                  assert response.status in expected, f"{method} {path}: status {response.status}, expected {expected}"
+                  return response.headers, response.read()
+          request("/login", (200,))
+          request("/api/auth/me", (401,))
+          request("/api/users/stats", (401,))
+          request("/dashboard/admin", (307, 308))
+          request("/api/auth/login", (403,), "POST", {"email": "smoke-student@example.invalid", "password": os.environ["SMOKE_PASSWORD"]}, origin="https://untrusted.example")
+          for role in ("STUDENT", "INSTRUCTOR", "STAFF", "ADMIN"):
+              headers, body = request("/api/auth/login", (200,), "POST", {"email": f"smoke-{role.lower()}@example.invalid", "password": os.environ["SMOKE_PASSWORD"]})
+              assert json.loads(body)["user"]["role"] == role
+              cookie = SimpleCookie()
+              for header in headers.get_all("Set-Cookie", []):
+                  cookie.load(header)
+              token = cookie["access_token"]
+              assert token["secure"] and token["httponly"] and token["samesite"].lower() == "lax"
+              value = "access_token=" + token.value
+              _, body = request("/api/auth/me", (200,), cookie=value)
+              assert json.loads(body)["role"] == role
+              request("/api/users/stats", (200,) if role == "ADMIN" else (403,), cookie=value)
+              request("/dashboard/" + role.lower(), (200,), cookie=value)
+              if role != "ADMIN":
+                  request("/dashboard/admin", (307, 308), cookie=value)
+              request("/api/auth/logout", (200,), "POST", cookie=value)
+              request("/api/auth/me", (401,), cookie=value)
+              print(role + ": login, dashboard, permissions and logout revocation passed")
+          PY
+      - name: Diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/library-ci.env" -f compose.production.yml -f "$RUNNER_TEMP/compose.ci.yml" -p library-ci ps -a
+          docker compose --env-file "$RUNNER_TEMP/library-ci.env" -f compose.production.yml -f "$RUNNER_TEMP/compose.ci.yml" -p library-ci logs --tail 80 migrate api web gateway
+      - name: Delete temporary containers and volumes
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/library-ci.env" ]; then
+            docker compose --env-file "$RUNNER_TEMP/library-ci.env" -f compose.production.yml -f "$RUNNER_TEMP/compose.ci.yml" -p library-ci down --volumes --remove-orphans
+            rm -f "$RUNNER_TEMP/library-ci.env" "$RUNNER_TEMP/ci-ca.crt"
+          fi

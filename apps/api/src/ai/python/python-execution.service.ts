@@ -18,12 +18,12 @@ export class PythonExecutionService {
   private readonly maxTimeoutMs = 8000;
 
   isAvailable(): boolean {
-    return !!process.env.PYTHON_RUNNER_URL;
+    return process.env.NODE_ENV !== "production" && process.env.ENABLE_UNSAFE_PYTHON === "true" && !!process.env.PYTHON_RUNNER_URL;
   }
 
   async execute(code: string, timeoutMs?: number): Promise<PythonExecutionResult> {
     const runnerUrl = process.env.PYTHON_RUNNER_URL;
-    if (!runnerUrl) {
+    if (!runnerUrl || !this.isAvailable()) {
       return this.unavailable('Python calculation tool is not configured.');
     }
 

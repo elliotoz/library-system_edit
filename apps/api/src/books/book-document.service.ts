@@ -57,6 +57,7 @@ export class BookDocumentService {
   async getPdfDocumentContent(url: string): Promise<BookPdfContent | null> {
     const book = await this.prisma.book.findFirst({
       where: {
+        isActive: true,
         OR: [{ pdfUrl: url }, { ebookUrl: url }],
       },
       select: {

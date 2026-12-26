@@ -63,7 +63,17 @@ export class OpenRouterProvider implements LlmProvider {
   }
 
   isAvailable(): boolean {
-    return !!process.env.OPENROUTER_API_KEY;
+    return !!process.env.OPENROUTER_API_KEY && (process.env.NODE_ENV !== "production" || process.env.AI_EXTERNAL_PROCESSING_APPROVED === "true");
+  }
+
+  private serializeBody(body: Record<string, unknown>): string {
+    if (process.env.NODE_ENV === 'production') {
+      if (!this.isAvailable()) throw new Error('External AI processing disabled');
+      if (process.env.AI_ALLOW_PAID_MODELS !== 'true' && !String(body.model).endsWith(':free')) throw new Error('Paid AI models disabled');
+      body.provider = { data_collection: 'deny', zdr: true };
+      body.max_tokens = Math.min(Number(body.max_tokens) || 4096, 4096);
+    }
+    return JSON.stringify(body);
   }
 
   private get headers(): Record<string, string> {
@@ -121,13 +131,13 @@ export class OpenRouterProvider implements LlmProvider {
     const res = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: this.headers,
-      body: JSON.stringify(body),
+      body: this.serializeBody(body),
       signal: AbortSignal.timeout(this.getOpenRouterTimeoutMs()),
     });
 
     if (!res.ok) {
       const err = await res.text();
-      throw new Error(`OpenRouter API error ${res.status}: ${err}`);
+      throw new Error(`OpenRouter API error ${res.status}`);
     }
 
     const data = (await res.json()) as OpenRouterChatResponse;
@@ -168,7 +178,7 @@ export class OpenRouterProvider implements LlmProvider {
     const res = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: this.headers,
-      body: JSON.stringify({
+      body: this.serializeBody({
         model: options.model,
         messages,
         stream: true,
@@ -179,7 +189,7 @@ export class OpenRouterProvider implements LlmProvider {
 
     if (!res.ok) {
       const err = await res.text();
-      throw new Error(`OpenRouter stream error ${res.status}: ${err}`);
+      throw new Error(`OpenRouter stream error ${res.status}`);
     }
 
     const reader = res.body!.getReader();
@@ -229,7 +239,7 @@ export class OpenRouterProvider implements LlmProvider {
       const res = await fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: this.headers,
-        body: JSON.stringify({
+        body: this.serializeBody({
           model: visionModel,
           messages: [
             {
@@ -247,7 +257,7 @@ export class OpenRouterProvider implements LlmProvider {
 
       if (!res.ok) {
         const err = await res.text();
-        this.logger.warn(`Book cover scan failed: ${res.status} ${err}`);
+        this.logger.warn(`Book cover scan failed: ${res.status}`);
         return {};
       }
 

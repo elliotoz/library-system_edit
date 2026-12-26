@@ -96,6 +96,10 @@ describe('material-access.util', () => {
     ).toBe(true);
   });
 
+  it('does not grant general staff access to other faculty or course materials', () => {
+    expect(canAccessMaterial({ accessLevel: AccessLevel.COURSE_STUDENTS, facultyCode: null, courseCode: 'BIO101', uploadedById: 'other' }, { ...studentContext, role: Role.STAFF })).toBe(false);
+  });
+
   it('builds a user-scoped Prisma where filter', () => {
     expect(buildMaterialAccessWhere(studentContext)).toEqual({
       OR: [

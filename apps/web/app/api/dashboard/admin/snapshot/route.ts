@@ -6,6 +6,7 @@ export async function GET(request: NextRequest) {
   const response = await fetch(`${SERVER_API_URL}/dashboard/admin/snapshot`, {
     method: 'GET',
     headers: {
+      Origin: request.headers.get("origin") || "",
       Cookie: cookieHeader,
     },
   });

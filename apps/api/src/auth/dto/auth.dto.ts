@@ -1,5 +1,5 @@
 // src/auth/dto/auth.dto.ts
-import { IsEmail, IsNotEmpty, IsString, MinLength, IsOptional, Matches } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MinLength, MaxLength, IsOptional, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class LoginDto {
@@ -18,6 +18,7 @@ export class LoginDto {
   @IsString()
   @IsNotEmpty({ message: 'Password is required' })
   @MinLength(6, { message: 'Password must be at least 6 characters' })
+  @MaxLength(72)
   password: string;
 }
 
@@ -45,6 +46,7 @@ export class AuthResponseDto {
 }
 
 export class TokenPayloadDto {
+  sessionVersion: number;
   sub: string;
   email: string;
   role: string;
@@ -71,6 +73,7 @@ export class RegisterDto {
   @Matches(/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
     message: 'Password must contain at least one uppercase letter, one lowercase letter, and one digit',
   })
+  @MaxLength(72)
   password: string;
 
   @ApiPropertyOptional({ example: 'S12345', description: 'Student ID (optional)' })
@@ -118,6 +121,7 @@ export class ResetPasswordDto {
   @Matches(/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
     message: 'Password must contain at least one uppercase letter, one lowercase letter, and one digit',
   })
+  @MaxLength(72)
   password: string;
 }
 
@@ -125,11 +129,13 @@ export class ChangePasswordDto {
   @ApiProperty({ example: 'OldPassword123!', description: 'Current password' })
   @IsString()
   @IsNotEmpty({ message: 'Current password is required' })
+  @MaxLength(72)
   currentPassword: string;
 
   @ApiProperty({ example: 'NewPassword456!', description: 'New password (min 8 chars)' })
   @IsString()
   @MinLength(8, { message: 'New password must be at least 8 characters' })
   @IsNotEmpty({ message: 'New password is required' })
+  @MaxLength(72)
   newPassword: string;
 }

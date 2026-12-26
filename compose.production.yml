@@ -1,0 +1,102 @@
+name: library-production
+services:
+  postgres:
+    image: postgres:15-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: library_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique database password}
+      POSTGRES_DB: library_system
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set a unique application database password}
+    volumes:
+      - production_db:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U library_owner -d library_system"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [database]
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: migration
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set migration database URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [database]
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      CORS_ORIGIN: https://${DOMAIN:?Set DOMAIN}
+      FRONTEND_URL: https://${DOMAIN:?Set DOMAIN}
+      STORAGE_PROVIDER: local
+      NODE_ENV: production
+      LOG_SQL: "false"
+      AI_EXTERNAL_PROCESSING_APPROVED: ${AI_EXTERNAL_PROCESSING_APPROVED:-false}
+      AI_ALLOW_PAID_MODELS: ${AI_ALLOW_PAID_MODELS:-false}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - production_uploads:/app/apps/api/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks: [database, application]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: web
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      API_URL: http://api:3001
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [application, edge]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  gateway:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    depends_on: [web]
+networks:
+  database:
+    internal: true
+  application: {}
+  edge:
+volumes:
+  production_db:
+  production_uploads:
+  caddy_data:
+  caddy_config:

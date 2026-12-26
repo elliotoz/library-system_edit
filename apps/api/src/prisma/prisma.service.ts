@@ -6,10 +6,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
+    if (process.env.NODE_ENV === "production" && !process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
     const isDocker = process.env.DOCKER_ENV === "true";
     const dbHost = process.env.POSTGRES_HOST || (isDocker ? "postgres" : "localhost");
     const dbUser = process.env.POSTGRES_USER || "library_admin";
-    const dbPass = process.env.POSTGRES_PASSWORD || "library_password_2024";
+    const dbPass = process.env.POSTGRES_PASSWORD || "";
     const dbName = process.env.POSTGRES_DB || "library_system";
     const dbPort = process.env.POSTGRES_PORT || "5432";
     const databaseUrl =

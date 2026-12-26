@@ -1,4 +1,5 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { fetchPublicDocument } from "../common/safe-fetch";
+import { Injectable, Logger, BadRequestException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createHash, randomUUID } from "crypto";
@@ -95,14 +96,7 @@ export class StorageService {
     }
 
     if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
-      const res = await fetch(fileUrl, {
-        signal: AbortSignal.timeout(30_000),
-        headers: { "User-Agent": "LibrarySystem-Documents/1.0" },
-      });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} fetching remote document.`);
-      }
-      return Buffer.from(await res.arrayBuffer());
+      return fetchPublicDocument(fileUrl, 50 * 1024 * 1024, 30000);
     }
 
     throw new Error("Unsupported file URL.");
@@ -113,14 +107,23 @@ export class StorageService {
   }
 
   private async upload(file: Express.Multer.File, folder: Folder): Promise<string> {
+    const body = file.buffer?.length ? file.buffer : await this.readFileFromDisk(file);
+    const extension = extname(file.originalname).toLowerCase();
+    const pdf = file.mimetype === "application/pdf" && extension === ".pdf" && body.subarray(0, 5).toString() === "%PDF-";
+    const png = file.mimetype === "image/png" && extension === ".png" && body.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+    const jpeg = file.mimetype === "image/jpeg" && [".jpg", ".jpeg"].includes(extension) && body.subarray(0, 3).equals(Buffer.from([255,216,255]));
+    const webp = file.mimetype === "image/webp" && extension === ".webp" && body.subarray(0, 4).toString() === "RIFF" && body.subarray(8, 12).toString() === "WEBP";
+    if ((folder === "avatars" && !(png || jpeg || webp)) || (folder === "pdfs" && !pdf) ||
+        (folder === "materials" && process.env.NODE_ENV === "production" && !pdf)) {
+      if (file.path) await (await import("fs/promises")).unlink(file.path).catch(() => undefined);
+      throw new BadRequestException("Unsupported or invalid file content");
+    }
     if (!this.useS3) {
       return `/uploads/${folder}/${file.filename}`;
     }
 
     const key = `${folder}/${randomUUID()}${extname(file.originalname)}`;
     const startedAt = Date.now();
-    const body = file.buffer?.length ? file.buffer : await this.readFileFromDisk(file);
-
     try {
       await this.s3!.send(
         new PutObjectCommand({

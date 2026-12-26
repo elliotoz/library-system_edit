@@ -1,7 +1,7 @@
 {
   "name": "library-system",
   "version": "1.0.0",
-  "description": "AI-Integrated University Library System - Üsküdar University",
+  "description": "AI-Integrated University Library System - \u00dcsk\u00fcdar University",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -20,17 +20,18 @@
     "test:api:critical": "cd apps/api && npm run test:critical",
     "test:api:e2e": "cd apps/api && npm run test:e2e",
     "test:web": "cd apps/web && npm run test",
-    "db:start": "docker-compose up -d postgres",
-    "db:stop": "docker-compose down",
+    "db:start": "docker compose up -d postgres",
+    "db:stop": "docker compose down",
     "db:studio": "cd apps/api && npx prisma studio",
     "db:migrate": "cd apps/api && npx prisma migrate dev",
     "db:seed": "cd apps/api && npx prisma db seed",
     "db:reset": "cd apps/api && npx prisma migrate reset",
-    "docker:up": "docker-compose up -d",
+    "docker:up": "docker compose --profile full-dev up -d",
     "docker:down": "docker-compose down",
     "docker:logs": "docker-compose logs -f",
     "dev:lan": "concurrently \"npm run dev:api\" \"wait-on http://localhost:3001/health/live && npm run dev:web\"",
-    "clean": "rimraf node_modules apps/*/node_modules packages/*/node_modules"
+    "clean": "rimraf node_modules apps/*/node_modules packages/*/node_modules",
+    "release:check": "npm --workspace api run prisma:generate && npm run typecheck:api && npm run typecheck:web && npm run test:api && npm run test:web && npm audit --omit=dev --audit-level=high && npm run build"
   },
   "keywords": [
     "library",
@@ -40,7 +41,7 @@
     "nestjs",
     "prisma"
   ],
-  "author": "Üsküdar University",
+  "author": "\u00dcsk\u00fcdar University",
   "license": "MIT",
   "devDependencies": {
     "@types/pdfkit": "^0.17.5",
@@ -55,5 +56,15 @@
     "exceljs": "^4.4.0",
     "pdfkit": "^0.17.2",
     "tailwindcss": "^3.4.19"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    },
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    },
+    "katex": "^0.18.2"
   }
 }

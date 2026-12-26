@@ -252,13 +252,9 @@ export default function InstructorDashboard() {
         <div className="flex-1">
           <h3 className="font-semibold text-gray-900 dark:text-white text-sm">Share Your Research</h3>
           <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-            Submit publications or research papers for library review. Once approved, they appear in Academic Materials for students.
+            Send publications or research papers to the library administrator for review and upload. Approved materials appear in Academic Materials for students.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link href="/dashboard/instructor/submit-material"
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium transition-colors">
-              Submit Research →
-            </Link>
             <Link href="/dashboard/instructor/my-submissions"
               className="px-3 py-1.5 border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg text-xs font-medium transition-colors">
               View My Submissions

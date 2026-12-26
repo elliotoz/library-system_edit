@@ -11,7 +11,7 @@ export async function DELETE(
 
   await fetch(`${BACKEND}/ai/conversations/${id}`, {
     method: 'DELETE',
-    headers: { Cookie: request.headers.get('cookie') || '' },
+    headers: { Origin: request.headers.get("origin") || "", Cookie: request.headers.get('cookie') || '' },
   });
   return new Response(null, { status: 204 });
 }

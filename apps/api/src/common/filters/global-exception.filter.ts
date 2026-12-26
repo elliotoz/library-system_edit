@@ -51,16 +51,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       };
     }
 
-    const stack =
-      exception instanceof Error ? exception.stack : String(exception);
+    const stack = process.env.NODE_ENV === "production" ? (exception instanceof Error ? exception.name : "Error") : (exception instanceof Error ? exception.stack : String(exception));
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        `${status} ${req.method} ${req.originalUrl} [req=${requestId}] ${stack}`,
+        `${status} ${req.method} ${req.originalUrl.split("?")[0]} [req=${requestId}] ${stack}`,
       );
     } else {
       this.logger.warn(
-        `${status} ${req.method} ${req.originalUrl} [req=${requestId}] ${body.message}`,
+        `${status} ${req.method} ${req.originalUrl.split("?")[0]} [req=${requestId}] ${body.message}`,
       );
     }
 

@@ -5,7 +5,7 @@ const BACKEND = SERVER_API_URL;
 
 export async function GET(request: NextRequest) {
   const res = await fetch(`${BACKEND}/ai/conversations`, {
-    headers: { Cookie: request.headers.get('cookie') || '' },
+    headers: { Origin: request.headers.get("origin") || "", Cookie: request.headers.get('cookie') || '' },
   });
   if (!res.ok) return Response.json([]);
   return Response.json(await res.json());
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const res = await fetch(`${BACKEND}/ai/conversations`, {
     method: 'POST',
-    headers: { Cookie: request.headers.get('cookie') || '' },
+    headers: { Origin: request.headers.get("origin") || "", Cookie: request.headers.get('cookie') || '' },
   });
   if (!res.ok) return Response.json({ error: 'Failed to create conversation' }, { status: 500 });
   return Response.json(await res.json(), { status: 201 });

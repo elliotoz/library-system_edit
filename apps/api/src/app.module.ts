@@ -1,6 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
-import { ThrottlerModule } from "@nestjs/throttler";
+import { APP_GUARD } from "@nestjs/core";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { RequestIdMiddleware } from "./common/middleware/request-id.middleware";
 import { RequestLoggerMiddleware } from "./common/middleware/request-logger.middleware";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -16,6 +17,7 @@ import { MaterialsModule } from "./materials/materials.module";
 import { ReadingListsModule } from "./reading-lists/reading-lists.module";
 import { InstructorFollowersModule } from "./instructor-followers/instructor-followers.module";
 import { AiModule } from "./ai/ai.module";
+import { UploadsController } from "./storage/uploads.controller";
 import { StorageModule } from "./storage/storage.module";
 import { HealthModule } from "./health/health.module";
 import { BranchesModule } from "./branches/branches.module";
@@ -25,6 +27,8 @@ import { ReportsModule } from "./reports/reports.module";
 import { ExternalBooksModule } from "./external-books/external-books.module";
 
 @Module({
+  controllers: [UploadsController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -37,7 +41,7 @@ import { ExternalBooksModule } from "./external-books/external-books.module";
           {
             name: "default",
             ttl: parseInt(config.get("THROTTLE_TTL", "60"), 10) * 1000,
-            limit: parseInt(config.get("THROTTLE_LIMIT", "20"), 10),
+            limit: parseInt(config.get("THROTTLE_LIMIT", "120"), 10),
           },
         ],
       }),
